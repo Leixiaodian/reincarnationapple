@@ -1,0 +1,386 @@
+# 转生苹果 (Reincarnation Apple)
+
+Minecraft **1.21.11** / Fabric **1.19.4** / Java **21** 的**服务端玩法**模组。
+
+> 名字和口吻取自 ピノキオピー『転生林檎』feat. 初音ミク。非官方、非联动，只是借个名字——游戏内提示语是原创的中文短句，没有抄歌词。
+
+玩家食用「转生苹果」进入一个自定义维度，身上只带走快捷栏；在那个维度里死亡或使用 `/getout` 返回主世界时，背包按快照机制还原，维度内击杀玩家可以获得积分（积分只提供接口，不含具体用途）。
+
+- 客户端**不需要**安装本模组，装不装都能进服。
+- 不添加任何渲染、GUI、按键、客户端资源——所有逻辑都在服务端跑。
+- 单人游戏里也能直接装来测试（`environment` 是 `*`）。
+
+| 项 | 值 |
+| --- | --- |
+| 模组 ID | `reincarnationapple` |
+| 维度 ID | `reincarnationapple:apple_dimension` |
+| 维度数据目录 | `<存档>/dimensions/reincarnationapple/apple_dimension/` |
+| 模组环境 | `*`（服务端为主；单人游戏也能加载，方便测试） |
+
+---
+
+## 1. 安装
+
+1. 把 `reincarnationapple-<version>.jar` 放进服务器的 `mods/` 目录。
+2. 服务端需要 **Fabric Loader >= 0.19.0** 和 **Fabric API**。
+3. 首次启动后会自动生成配置文件 `config/reincarnationapple.json`。
+4. 客户端什么都不用装。
+
+> 为什么是 `environment: "*"` 而不是 `"server"`：写成 `server` 时 Fabric 在**单人游戏里会完全跳过这个模组**
+> （单人 = 客户端环境），没法本地验证。`*` 对专用服务端行为没有任何影响，
+> 只是"如果玩家客户端里也有这个 jar，它也会加载"（本模组没有客户端代码，加载了也只是空转）。
+
+### 1.1 单人游戏里测试
+
+1. 把 jar 放进 `.minecraft/mods/`（同样需要 Fabric Loader + Fabric API）。
+2. 进存档后开作弊，`/getapple` 拿苹果。
+3. 单人存档的维度数据在 `saves/<存档名>/dimensions/reincarnationapple/apple_dimension/`，
+   地图文件夹（如果要导入）放在 `.minecraft/reincarnation_map/`，和 `saves/` 同级。
+
+---
+
+## 2. 配置文件
+
+`config/reincarnationapple.json`（首次启动自动生成，改完重启生效）：
+
+```json
+{
+  "mapFolderName": "reincarnation_map",
+  "scorePerKill": 1,
+  "combatCooldownTicks": 200,
+  "invulnerabilityTicks": 100,
+  "snapshotEnabled": true,
+  "defaultDimensionSeed": ""
+}
+```
+
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `mapFolderName` | `reincarnation_map` | 服务器根目录下用于导入地图的文件夹名 |
+| `scorePerKill` | `1` | 在自定义维度里击杀玩家获得的积分 |
+| `combatCooldownTicks` | `200` | `/getout` 需要的脱战时长（20 tick = 1 秒） |
+| `invulnerabilityTicks` | `100` | 维度切换后的无敌时长（100 tick = 5 秒） |
+| `snapshotEnabled` | `true` | 是否启用进入维度时的背包快照机制 |
+| `defaultDimensionSeed` | `""` | 见「已知限制」；留空表示跟随主世界种子 |
+| `messages` | 见下 | 游戏内全部提示语，可自由改写 |
+
+---
+
+## 3. 「转生苹果」物品
+
+「转生苹果」**不是一个新的物品 ID**，而是**原版苹果 + 组件标记**：
+
+```
+minecraft:apple
+  ├── minecraft:item_name = "转生苹果"
+  └── minecraft:custom_data = { reincarnation_apple: 1b }
+```
+
+这样做是因为：自定义物品 ID 需要客户端也装模组才能显示，
+而「原版物品 + 组件」对**原版客户端完全可用**——看得到、拿得到、吃得掉。
+
+- 显示名称：**转生苹果**（`item_name` 组件，非斜体）
+- 贴图：原版苹果，无需任何客户端资源
+- 出现在**创造模式「食物与饮品」标签页**
+- **没有配方**，生存模式无法合成
+- 和普通苹果不会堆叠在一起（组件不同就是不同的物品堆）
+
+### 3.1 获取方式（只有这两种）
+
+**方式一：指令**
+
+```
+/getapple
+```
+
+给自己 1 个转生苹果（仅玩家可用，背包满时掉在脚下）。
+
+**方式二：创造模式物品栏**的「食物与饮品」页里直接拿。
+
+管理员也可以手写一条 `/give`：
+
+```
+/give <玩家> minecraft:apple[minecraft:item_name={text:"转生苹果"},minecraft:custom_data={reincarnation_apple:1b}]
+```
+
+### 3.2 食用判定怎么做的
+
+原版苹果没有专属 Item 类可以覆写，本模组**没有使用 Mixin**（避免正式服里 refmap
+和映射带来的不确定性），而是在服务端每 tick 观察一次：
+
+1. 玩家正在使用、且手上的物品是「转生苹果」→ 记下此刻背包里转生苹果的总数；
+2. 玩家停止使用 → 再看一次总数；
+3. 只有**数量真的减少了 1 个**才判定为「吃完了」，触发进入维度。
+
+中途松手、换物品、丢物品都不会误触发。
+
+## 4. 自定义维度与地图
+
+### 4.1 默认行为（不提供地图）
+
+服务器根目录下没有 `reincarnation_map/`（或该文件夹为空、缺少有效地图数据）时：
+
+- 不复制任何外部地图；
+- 维度使用与**主世界完全相同**的地形生成：`minecraft:noise` 生成器 + `minecraft:overworld` 的 noise settings 与 `multi_noise` biome source；
+- 种子跟随服务器主世界种子；
+- 只保证「地形形状和生物群系一样」，**不会**复制主世界已经建好的建筑。
+
+### 4.2 导入自己的地图（提供 reincarnation_map/）
+
+1. 在**服务器根目录**（和 `server.properties`、`mods/` 同级）准备一个文件夹，默认名 `reincarnation_map/`。
+   名字可以在配置里改（`mapFolderName`）。
+2. 文件夹结构类似一个 world 存档：
+
+   ```
+   reincarnation_map/
+   ├── region/           ← 必需（至少要有一份 region 数据）
+   ├── entities/         ← 可选
+   ├── poi/              ← 可选
+   ├── data/             ← 可选
+   └── level.dat         ← 可选
+   ```
+
+   只要存在 `region/` **或** `level.dat` 之一，就算「有效地图数据」。
+3. **启动服务器**。模组在 `SERVER_STARTING`（世界加载之前）把整个文件夹复制到：
+
+   ```
+   <存档>/dimensions/reincarnationapple/apple_dimension/
+   ```
+
+   `<存档>` 用的是服务端真实存档路径（`MinecraftServer.getWorldPath(ROOT)`），所以：
+
+   | 运行方式 | 地图文件夹放在 | 复制到 |
+   | --- | --- | --- |
+   | 专用服务端 | `<游戏目录>/reincarnation_map/` | `<游戏目录>/<level-name>/dimensions/...` |
+   | 单人游戏 | `<.minecraft>/reincarnation_map/` | `<.minecraft>/saves/<存档名>/dimensions/...` |
+
+   复制时跳过 `session.lock`。
+
+4. **已存在的维度目录不会被覆盖**。如果 `.../apple_dimension/` 已经存在，模组只记一条日志然后跳过，
+   避免把服务器运行后产生的改动冲掉。
+
+### 4.3 替换 / 更新地图
+
+维度一旦生成过，目录就存在了，模组不会再去动它。要换地图：
+
+```
+1. 停服
+2. 删除 <存档名>/dimensions/reincarnationapple/apple_dimension/
+3. 用新地图替换 reincarnation_map/ 里的内容
+4. 启动服务器  → 重新导入
+```
+
+或者不删目录、直接手工替换 `.../apple_dimension/region/` 里的 `.mca` 文件（停服状态下操作）。
+
+### 4.4 维度特性
+
+- 没有传送门，**只能**通过转生苹果进入、`/getout` 离开。
+- 床无法使用、也无法设置重生点（维度定义里 `bed_rule` 为 never/explodes），因此玩家死亡后必定回到主世界。
+
+---
+
+## 5. 进入维度：背包快照
+
+食用转生苹果进入维度时（`snapshotEnabled: true`）：
+
+| 区域 | 处理 |
+| --- | --- |
+| 快捷栏 9 格 | **保留**，带进维度 |
+| 主背包 9~35 槽 | 快照保存 → 清空 |
+| 护甲 4 格 | 快照保存 → 清空 |
+| 副手 | 快照保存 → 清空 |
+| 末影箱 27 格 | 快照保存 → 清空（防止用末影箱绕过携带限制） |
+
+快照按玩家 UUID 存在主世界的 `SavedData` 里
+（`world/data/reincarnationapple_player_snapshots.dat`），**重启不丢失**。
+
+重复吃苹果不会覆盖已经存在的快照，返回点始终是最早那次的位置。
+
+---
+
+## 6. 返回主世界：/getout
+
+```
+/getout
+```
+
+- 只有玩家能用（控制台执行会报 `A player is required…`）。
+- 必须在自定义维度里。
+- 必须已经**脱战**：最近一次受到伤害或造成伤害之后满 `combatCooldownTicks`（默认 200 tick = 10 秒）。
+- 传送回「吃苹果时记录的那个维度和坐标」（x, y, z, 维度）。
+  **在主世界吃就回主世界，在下界吃就回下界，在末地吃就回末地**——不会一律送回主世界。
+  如果那个维度后来被删掉了，才退回主世界出生点并提示一句。
+- 如果目标位置被方块堵住，会向上找到安全落点并在传送后提示。
+- `/getout` 本身不消耗物品，只做快照还原。
+
+返回时的处理顺序：
+
+1. 传送到记录点；
+2. 维度内新获得的**非快捷栏**物品（主背包 / 护甲 / 副手 / 末影箱）作为掉落物丢在该位置
+   （带 1 秒拾取延迟，避免和恢复后的背包物品挤在一起）；
+3. 把快照恢复到主背包、护甲、副手、末影箱；
+4. 给 5 秒无敌。
+
+---
+
+## 7. 维度内死亡
+
+玩家在自定义维度里死亡时：
+
+- **快捷栏物品必定掉落**在死亡地点。无论 `keepInventory` 是多少：
+  - `keepInventory=false`：原版已经掉落，模组不重复处理；
+  - `keepInventory=true`：原版不掉落，模组在 `AFTER_DEATH` 里手动掉落并清空。
+- 维度内新获得的非快捷栏物品（含末影箱内容）同样掉落在死亡地点。
+- 玩家按原版逻辑重生回**主世界**（注意：死亡重生固定回主世界，与 `/getout` 不同——
+  这是需求书里写明的行为，不跟着吃苹果时所在的维度走）。
+- 重生后把进入维度时的快照恢复到主背包、护甲、副手、末影箱，并给 5 秒无敌。
+
+**主世界、下界、末地的 `keepInventory` 完全不受影响**：模组从不修改任何游戏规则，
+只在「玩家死在自定义维度」这一个条件成立时按维度判断处理。
+
+---
+
+## 8. 维度切换无敌
+
+在下列时机给 `invulnerabilityTicks`（默认 100 tick = 5 秒）无敌：
+
+- 吃苹果进入自定义维度后；
+- `/getout` 返回主世界后；
+- 在自定义维度死亡、重生回主世界后。
+
+无敌期间：
+
+- 免疫一切伤害，包括虚空伤害；
+- **不能**免疫 `/kill`（`generic_kill` 伤害类型直接放行）；
+- 不影响攻击别人——无敌只作用于自身受伤；
+- 用 tick 计数管理，玩家下线即清除。
+
+实现方式是 Fabric 的 `ServerLivingEntityEvents.ALLOW_DAMAGE`，**没有为此写 Mixin**。
+
+---
+
+## 9. 击杀积分 + 对外接口
+
+在自定义维度中，玩家 A 击杀玩家 B（击杀者也在该维度）时，A 获得 `scorePerKill` 分。
+积分存在 `world/data/reincarnationapple_scores.dat`，重启不丢失。
+
+### 9.1 接口
+
+```java
+package com.example.reincarnationapple.api;
+
+public interface ScoreApi {
+    int getScore(ServerPlayer player);
+    void addScore(ServerPlayer player, int amount);
+    boolean trySpendScore(ServerPlayer player, int amount);
+    void setScore(ServerPlayer player, int amount);
+}
+```
+
+通过静态注册表取得实现：
+
+```java
+ScoreApi api = ScoreApiProvider.get();
+```
+
+### 9.2 其他模组调用示例
+
+```java
+import com.example.reincarnationapple.api.ScoreApi;
+import com.example.reincarnationapple.api.ScoreApiProvider;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.level.ServerPlayer;
+
+public void buySomething(ServerPlayer player) {
+    if (!FabricLoader.getInstance().isModLoaded("reincarnationapple")) {
+        return; // 没装本模组就跳过
+    }
+    ScoreApi api = ScoreApiProvider.get();
+
+    int score = api.getScore(player);            // 读取
+    if (api.trySpendScore(player, 10)) {         // 够 10 分就扣，不够返回 false 且不改数据
+        giveReward(player);
+    }
+    api.addScore(player, 5);                     // 加分
+    api.setScore(player, 0);                     // 直接设置
+}
+```
+
+积分低于 0 会被钳制到 0；`trySpendScore` 传 0 或负数视为成功且不扣分。
+
+---
+
+### 2.1 自定义提示语
+
+`messages` 里的每一条都能改，改完重启生效，不需要重新编译。两处支持占位符 `%s`：
+
+- `onCombatBlocked`：还需等待的秒数
+- `onKillScore`：获得的积分
+
+颜色用原版格式符（`§d` 淡紫、`§c` 红、`§a` 绿、`§e` 黄、`§6` 金）。
+`onEnterDimension` 和 `onExitSuccess` 是数组，可以写多行。
+
+留空字符串表示不发送该条提示。
+
+> 模组的名字与语气致敬 ピノキオピー『転生林檎』feat. 初音ミク，但**仓库内不含该曲歌词**。
+> 如果你想在自己的服务器上放歌词，那是你在自己环境里的选择；
+> 但请注意：把歌词提交到公开仓库属于公开传播，可能招致下架处理，
+> 而且你项目的开源许可证覆盖不到第三方内容。公开场合建议只写歌名和链接。
+
+## 10. 已知限制
+
+### 10.1 `defaultDimensionSeed` 目前不生效
+
+原版**所有维度共享同一个世界种子**，纯数据包方式（`data/<ns>/dimension/*.json`）里没有「维度种子」这个字段。
+所以：
+
+- 默认行为就是「跟随主世界种子」；
+- `defaultDimensionSeed` 这个配置项保留了，但当前版本只记录、不改变实际生成；
+- 想要一个和主世界不一样的随机地形，只能通过 `reincarnation_map/` 提供一份现成的地图。
+
+### 10.2 为什么物品是「原版苹果 + 组件」
+
+原版客户端的物品表是**内置**的：服务端新增的物品 ID 下发到没装模组的客户端会变成空槽。
+所以「服务端新增物品 ID + 玩家不装客户端」这个组合，物品是显示不出来的。
+
+因此第 3 节的方案是：物品本身用原版 `minecraft:apple`，
+用 `item_name` 和 `custom_data` 两个组件把它标记成「转生苹果」。
+这样无论客户端装没装，都能正常看到、拿到、吃掉。
+
+副作用（都是可接受的）：
+
+- 它和普通苹果是不同的物品堆，不会互相堆叠；
+- 用 `/clear` 或数据包按物品 ID 批量处理时会一起匹配到普通苹果，
+  需要区分时请带上 `custom_data` 筛选条件。
+
+---
+
+## 11. 构建
+
+```
+C:\Users\admin\.gradle\wrapper\dists\gradle-9.8.0-bin\bkdd5hwc5oz7i154n8clhoww3\gradle-9.8.0\bin\gradle.bat build --offline
+```
+
+产物：`build/libs/reincarnationapple-<version>.jar`。
+测试服：`... gradle.bat runServer --offline`（运行目录 `run/`）。
+
+> 项目目录改过名，如果以后再次改名或改 mod id，记得先删掉 `.gradle/`、`build/`、`run/` 再构建，
+> 因为 Loom 的缓存里存了绝对路径。
+---
+
+## 附录：游戏内提示语
+
+全部提示带 `♪` 前缀，语气照着『転生林檎』那种"旁观者陈述"的感觉写：口语、短句、带点自嘲，不煽情。
+
+| 触发时机 | 提示语 |
+| --- | --- |
+| `/getapple` 拿到苹果 | ♪ 喏，苹果。反正你早就想重来一次了吧。 |
+| 咬下苹果、进入维度 | ♪ 咬下去的那一刻，身后的世界就跟你没关系了。<br>♪ 行囊留在那边。这边只认你手上那九个格子。 |
+| `/getout` 但不在维度里 | ♪ 别找了，这儿连苹果味儿都没有。 |
+| `/getout` 还在战斗中 | ♪ 血还没干呢——安静下来再说，还剩 N 秒。 |
+| `/getout` 成功返回 | ♪ 重来一次结束了，回去过你的日子吧。<br>♪ 掉在原点的那几样，反正你总会去捡的。 |
+| 维度内击杀玩家 | ♪ 又一个想重来的被送走了。积分 +N |
+| 在维度内死亡 | ♪ 苹果吃完了，人也留在这边了。就这样吧。 |
+| 死亡后重生回主世界 | ♪ 回来了？东西一样没少，原地给你放着呢。 |
+
+控制台日志（导入地图、回退提示等）保持技术写法，方便管理员排查。

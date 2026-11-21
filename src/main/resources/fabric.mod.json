@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "reincarnationapple",
+  "version": "${version}",
+  "name": "转生苹果",
+  "description": "食用「转生苹果」进入自定义维度，只有快捷栏随行；/getout 脱战后返回主世界，维度内击杀玩家可获得积分。",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/reincarnationapple/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.example.reincarnationapple.ReincarnationApple"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

@@ -1,0 +1,31 @@
+package com.example.reincarnationapple.logic;
+
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+
+/**
+ * 统一注册本模组用到的服务端事件。
+ */
+public final class PlayerStateTracker {
+
+    private PlayerStateTracker() {
+    }
+
+    public static void registerEvents() {
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register(InvulnerabilityTracker::allowDamage);
+        ServerLivingEntityEvents.AFTER_DAMAGE.register(CombatTracker::afterDamage);
+        ServerLivingEntityEvents.AFTER_DEATH.register(TeleportService::handleDeath);
+        ServerPlayerEvents.AFTER_RESPAWN.register(TeleportService::handleRespawn);
+        ServerPlayerEvents.LEAVE.register(player -> {
+            InvulnerabilityTracker.clear(player.getUUID());
+            CombatTracker.clear(player.getUUID());
+            AppleEatWatcher.clear(player);
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            CombatTracker.tickServer();
+            InvulnerabilityTracker.tick(server);
+            AppleEatWatcher.tick(server);
+        });
+    }
+}
