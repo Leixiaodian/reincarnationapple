@@ -384,3 +384,11 @@ C:\Users\admin\.gradle\wrapper\dists\gradle-9.8.0-bin\bkdd5hwc5oz7i154n8clhoww3\
 | 死亡后重生回主世界 | ♪ 回来了？东西一样没少，原地给你放着呢。 |
 
 控制台日志（导入地图、回退提示等）保持技术写法，方便管理员排查。
+---
+
+## 许可证
+
+MIT，见 [LICENSE.txt](LICENSE.txt)。
+
+模组名字与提示语语气致敬 ピノキオピー『転生林檎』feat. 初音ミク；
+仓库内**不包含**该曲歌词，MIT 许可也不覆盖任何第三方作品。
