@@ -1,0 +1,228 @@
+package com.example.reincarnationapple.world;
+
+import com.example.reincarnationapple.ReincarnationApple;
+import com.example.reincarnationapple.api.ScoreApiProvider;
+import com.example.reincarnationapple.config.ModConfig;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.util.List;
+
+/**
+ * 自定义维度里的精英怪：定时在地表刷新，维持在 [min, max] 之间。
+ *
+ * <p>刷新规则：</p>
+ * <ul>
+ *     <li>只在维度里有玩家时才工作，避免空跑；</li>
+ *     <li>坐标必须落在 {@code eliteWorldAreaSize} 的方框内（默认 500×500，以 0,0 为中心）；</li>
+ *     <li>并且只选玩家附近的<strong>已加载区块</strong>，绝不为了刷怪去强制生成远处区块；</li>
+ *     <li>数量低于 {@code eliteMinCount} 优先补齐，之后按概率补到 {@code eliteMaxCount}。</li>
+ * </ul>
+ */
+public final class EliteManager {
+
+    /** 所有精英怪（含坚守者）都带这个标签。 */
+    public static final String ELITE_TAG = "reincarnationapple_elite";
+
+    /** 坚守者额外带这个标签。 */
+    public static final String WARDEN_TAG = "reincarnationapple_warden";
+
+    private static int ticksSinceCheck = 0;
+
+    private EliteManager() {
+    }
+
+    public static void tick(MinecraftServer server) {
+        ModConfig cfg = ReincarnationApple.config();
+        if (!cfg.eliteSpawnEnabled) {
+            return;
+        }
+        ServerLevel level = server.getLevel(ModDimensions.APPLE_DIMENSION);
+        if (level == null) {
+            return;
+        }
+        List<ServerPlayer> players = level.getPlayers(player -> true);
+        if (players.isEmpty()) {
+            ticksSinceCheck = 0;
+            return;
+        }
+        if (++ticksSinceCheck < cfg.eliteSpawnCheckIntervalTicks) {
+            return;
+        }
+        ticksSinceCheck = 0;
+
+        RandomSource random = level.getRandom();
+        int alive = countElites(level);
+
+        // 先把数量补到下限
+        int guard = 0;
+        while (alive < cfg.eliteMinCount && alive < cfg.eliteMaxCount && guard++ < 8) {
+            if (!spawnOne(level, players, random)) {
+                break;
+            }
+            alive++;
+        }
+        // 再按概率往上加
+        if (alive < cfg.eliteMaxCount && random.nextInt(100) < cfg.eliteSpawnChancePercent) {
+            spawnOne(level, players, random);
+        }
+    }
+
+    /** 统计维度内还活着的精英怪数量。 */
+    public static int countElites(ServerLevel level) {
+        List<? extends Mob> mobs = level.getEntities(
+                EntityTypeTest.forClass(Mob.class),
+                mob -> !mob.isDeadOrDying()
+                        && !mob.isRemoved()
+                        && (mob.getTags().contains(ELITE_TAG) || mob.getTags().contains(WARDEN_TAG)));
+        return mobs.size();
+    }
+
+    private static boolean spawnOne(ServerLevel level, List<ServerPlayer> players, RandomSource random) {
+        ModConfig cfg = ReincarnationApple.config();
+        ServerChunkCache chunks = level.getChunkSource();
+        int halfArea = Math.max(1, cfg.eliteWorldAreaSize / 2);
+        int radius = Math.max(8, cfg.eliteSpawnDistanceFromPlayer);
+
+        for (int attempt = 0; attempt < 24; attempt++) {
+            ServerPlayer anchor = players.get(random.nextInt(players.size()));
+            int x = (int) Math.floor(anchor.getX()) + random.nextInt(radius * 2 + 1) - radius;
+            int z = (int) Math.floor(anchor.getZ()) + random.nextInt(radius * 2 + 1) - radius;
+
+            // 必须落在 500×500（可配置）范围内
+            if (Math.abs(x) > halfArea || Math.abs(z) > halfArea) {
+                continue;
+            }
+            // 只在已加载的区块里刷，避免强制生成区块造成卡顿
+            if (!chunks.hasChunk(x >> 4, z >> 4)) {
+                continue;
+            }
+            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+            if (y <= level.getMinY() + 1) {
+                continue;
+            }
+
+            boolean warden = random.nextInt(100) < cfg.wardenChancePercent;
+            EntityType<? extends Mob> type = warden
+                    ? EntityType.WARDEN
+                    : (random.nextBoolean() ? EntityType.ZOMBIE : EntityType.SKELETON);
+            Mob mob = type.create(level, EntitySpawnReason.EVENT);
+            if (mob == null) {
+                return false;
+            }
+            mob.setPos(x + 0.5D, y, z + 0.5D);
+            decorate(mob, level, cfg, warden);
+            if (!level.addFreshEntity(mob)) {
+                return false;
+            }
+            if (warden) {
+                ReincarnationApple.LOGGER.info("[转生苹果] 刷出坚守者于 {}, {}, {}", x, y, z);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static void decorate(Mob mob, ServerLevel level, ModConfig cfg, boolean warden) {
+        mob.addTag(ELITE_TAG);
+        if (warden) {
+            mob.addTag(WARDEN_TAG);
+        }
+        mob.setPersistenceRequired();
+        mob.setCanPickUpLoot(false);
+        mob.setCustomName(Component.literal(warden ? "§4坚守者·转生" : "§c转生眷属"));
+        mob.setCustomNameVisible(true);
+
+        if (warden) {
+            mob.addEffect(infinite(MobEffects.RESISTANCE, 0));
+        } else {
+            mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+            mob.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+            mob.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+            mob.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+
+            AttributeInstance maxHealth = mob.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHealth != null) {
+                maxHealth.setBaseValue(cfg.eliteHealth);
+            }
+            mob.setHealth((float) cfg.eliteHealth);
+
+            mob.addEffect(infinite(MobEffects.STRENGTH, 1));
+            mob.addEffect(infinite(MobEffects.RESISTANCE, 1));
+            mob.addEffect(infinite(MobEffects.SPEED, 0));
+            mob.addEffect(infinite(MobEffects.FIRE_RESISTANCE, 0));
+        }
+
+        // 让最近的玩家成为目标，别让它站着发呆
+        ServerPlayer nearest = null;
+        double best = Double.MAX_VALUE;
+        for (ServerPlayer player : level.getPlayers(player -> true)) {
+            double distance = player.distanceToSqr(mob);
+            if (distance < best) {
+                best = distance;
+                nearest = player;
+            }
+        }
+        if (nearest != null) {
+            mob.setTarget(nearest);
+        }
+    }
+
+    private static MobEffectInstance infinite(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier) {
+        return new MobEffectInstance(effect, MobEffectInstance.INFINITE_DURATION, amplifier, false, false, true);
+    }
+
+    // ---------------------------------------------------------------- 击杀结算
+
+    public static void onDeath(LivingEntity entity, DamageSource source) {
+        if (!(entity instanceof Mob mob)) {
+            return;
+        }
+        boolean warden = mob.getTags().contains(WARDEN_TAG);
+        if (!warden && !mob.getTags().contains(ELITE_TAG)) {
+            return;
+        }
+        if (!(entity.level() instanceof ServerLevel level)) {
+            return;
+        }
+        MinecraftServer server = level.getServer();
+        if (server == null) {
+            return;
+        }
+
+        ModConfig cfg = ReincarnationApple.config();
+        int score = warden ? cfg.scorePerWardenKill : cfg.scorePerEliteKill;
+        String killerName = "§7某人";
+
+        if (source.getEntity() instanceof ServerPlayer killer) {
+            killerName = killer.getName().getString();
+            if (score > 0) {
+                ScoreApiProvider.get().addScore(killer, score);
+            }
+        }
+
+        String text = cfg.messages.onEliteKilledBroadcast
+                .replace("{player}", killerName)
+                .replace("{score}", String.valueOf(score));
+        server.getPlayerList().broadcastSystemMessage(Component.literal(text), false);
+    }
+}

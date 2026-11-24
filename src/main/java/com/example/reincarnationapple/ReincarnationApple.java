@@ -3,6 +3,7 @@ package com.example.reincarnationapple;
 import com.example.reincarnationapple.api.ScoreApiProvider;
 import com.example.reincarnationapple.command.GetAppleCommand;
 import com.example.reincarnationapple.command.GetOutCommand;
+import com.example.reincarnationapple.command.ReloadCommand;
 import com.example.reincarnationapple.config.ModConfig;
 import com.example.reincarnationapple.logic.PlayerStateTracker;
 import com.example.reincarnationapple.world.ModDimensions;
@@ -22,6 +23,11 @@ public class ReincarnationApple implements ModInitializer {
         return config;
     }
 
+    /** 重新读取配置文件（/reincarnationapple reload）。 */
+    public static void reloadConfig() {
+        config = ModConfig.load();
+    }
+
     @Override
     public void onInitialize() {
         config = ModConfig.load();
@@ -30,8 +36,13 @@ public class ReincarnationApple implements ModInitializer {
         PlayerStateTracker.registerEvents();
         GetOutCommand.register();
         GetAppleCommand.register();
+        ReloadCommand.register();
         ScoreApiProvider.bootstrap();
         LOGGER.info("[转生苹果] 初始化完成：维度 {} / 地图文件夹 '{}' / 积分数值 {}",
                 ModDimensions.APPLE_DIMENSION.identifier(), config.mapFolderName, config.scorePerKill);
+        LOGGER.info("[转生苹果] 精英怪：{}（数量 {}~{}，范围 {}×{}，坚守者概率 {}%）",
+                config.eliteSpawnEnabled ? "开启" : "关闭",
+                config.eliteMinCount, config.eliteMaxCount,
+                config.eliteWorldAreaSize, config.eliteWorldAreaSize, config.wardenChancePercent);
     }
 }

@@ -12,6 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -343,14 +344,20 @@ public final class TeleportService {
 
     // ---------------------------------------------------------------- 坐标
 
-    /** 进入点固定在维度 (0, 0) 的地表。 */
+    /** 进入点在 ±entryAreaSize/2 的方框内随机（默认 200×200）。 */
     private static BlockPos entryPoint(ServerLevel level) {
+        int areaSize = Math.max(1, ReincarnationApple.config().entryAreaSize);
+        int half = areaSize / 2;
+        RandomSource random = level.getRandom();
+        int x = half <= 0 ? 0 : random.nextInt(half * 2 + 1) - half;
+        int z = half <= 0 ? 0 : random.nextInt(half * 2 + 1) - half;
+
         int minY = level.getMinY();
-        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0);
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
         if (y <= minY + 1) {
             y = Math.max(minY + 2, 64);
         }
-        return new BlockPos(0, y, 0);
+        return new BlockPos(x, y, z);
     }
 
     /** 找到脚上方至少两格空气的位置；实在找不到就放到地表。 */

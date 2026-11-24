@@ -41,26 +41,51 @@ Minecraft **1.21.11** / Fabric **1.19.4** / Java **21** 的**服务端玩法**�
 
 ## 2. 配置文件
 
-`config/reincarnationapple.json`（首次启动自动生成，改完重启生效）：
+`config/reincarnationapple.json`（首次启动自动生成；改完重启生效，或用 `/reincarnationapple reload` 热重载）：
 
 ```json
 {
   "mapFolderName": "reincarnation_map",
   "scorePerKill": 1,
+  "scorePerEliteKill": 5,
+  "scorePerWardenKill": 10,
   "combatCooldownTicks": 200,
   "invulnerabilityTicks": 100,
   "snapshotEnabled": true,
-  "defaultDimensionSeed": ""
+  "defaultDimensionSeed": "",
+  "entryAreaSize": 200,
+  "eliteSpawnEnabled": true,
+  "eliteMinCount": 1,
+  "eliteMaxCount": 10,
+  "eliteWorldAreaSize": 500,
+  "eliteSpawnCheckIntervalTicks": 400,
+  "eliteSpawnChancePercent": 40,
+  "eliteSpawnDistanceFromPlayer": 96,
+  "eliteHealth": 120.0,
+  "wardenChancePercent": 15,
+  "messages": { "...": "见 2.1" }
 }
 ```
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `mapFolderName` | `reincarnation_map` | 服务器根目录下用于导入地图的文件夹名 |
-| `scorePerKill` | `1` | 在自定义维度里击杀玩家获得的积分 |
+| `scorePerKill` | `1` | 在自定义维度里击杀**玩家**获得的积分 |
+| `scorePerEliteKill` | `5` | 击杀**精英怪**获得的积分 |
+| `scorePerWardenKill` | `10` | 击杀**坚守者**获得的积分 |
 | `combatCooldownTicks` | `200` | `/getout` 需要的脱战时长（20 tick = 1 秒） |
 | `invulnerabilityTicks` | `100` | 维度切换后的无敌时长（100 tick = 5 秒） |
 | `snapshotEnabled` | `true` | 是否启用进入维度时的背包快照机制 |
+| `entryAreaSize` | `200` | 进入维度时的随机出生范围边长（格），200 = ±100 的方框内随机 |
+| `eliteSpawnEnabled` | `true` | 是否刷新精英怪 |
+| `eliteMinCount` | `1` | 维度内精英怪最小保有数量 |
+| `eliteMaxCount` | `10` | 维度内精英怪最大保有数量 |
+| `eliteWorldAreaSize` | `500` | 刷新范围边长（格），500 = ±250 的方框内 |
+| `eliteSpawnCheckIntervalTicks` | `400` | 刷新检查间隔（tick），400 = 20 秒 |
+| `eliteSpawnChancePercent` | `40` | 已满足最小数量后，每次检查再补一只的概率 |
+| `eliteSpawnDistanceFromPlayer` | `96` | 刷新点与随机玩家的最大距离 |
+| `eliteHealth` | `120.0` | 精英怪最大生命值 |
+| `wardenChancePercent` | `15` | 刷出坚守者的概率，其余为普通精英怪 |
 | `defaultDimensionSeed` | `""` | 见「已知限制」；留空表示跟随主世界种子 |
 | `messages` | 见下 | 游戏内全部提示语，可自由改写 |
 
@@ -179,9 +204,50 @@ minecraft:apple
 
 ---
 
+### 4.5 精英怪
+
+维度里会维持一批「转生眷属」，偶尔夹杂坚守者。
+
+**刷新规则**
+
+- 只在维度里有玩家时才工作；没玩家时完全不刷，也不会为了刷怪去加载远处区块。
+- 刷新点必须落在 `eliteWorldAreaSize` 的方框内（默认 500×500，以 0,0 为中心），
+  并且只选**玩家附近已加载的区块**（默认距随机玩家 96 格内）。
+- 数量低于 `eliteMinCount` 时优先补齐；之后每次检查（默认 20 秒）按
+  `eliteSpawnChancePercent` 的概率再补一只，直到 `eliteMaxCount`。
+- 精英怪带 `PersistenceRequired`，不会自然消失；实体标签为 `reincarnationapple_elite`，
+  坚守者额外带 `reincarnationapple_warden`，**重启后仍然被正确统计**。
+
+**普通精英怪**（僵尸 / 骷髅，占比 `100 - wardenChancePercent`）
+
+| 项目 | 值 |
+| --- | --- |
+| 名称 | `§c转生眷属` |
+| 生命 | `eliteHealth`（默认 120） |
+| 护甲 | 全套钻石四件 |
+| 效果 | 力量 II、抗性 II、速度 I、抗火，全部永久 |
+| 其他 | 不可拾取、锁定最近的玩家 |
+
+**坚守者**（概率 `wardenChancePercent`，默认 15%）
+
+- 名称 `§4坚守者·转生`，额外给抗性 I；
+- 本身的血量/攻击保留原版，不削弱。
+
+**击杀结算**
+
+- 普通精英怪给 `scorePerEliteKill`（默认 5），坚守者给 `scorePerWardenKill`（默认 10），
+  都**高于**击杀玩家的 `scorePerKill`（默认 1）。
+- 击杀会触发**全服广播**，文案在 `messages.onEliteKilledBroadcast`，
+  支持 `{player}`（击杀者）与 `{score}`（积分）两个占位符。
+
+---
+
 ## 5. 进入维度：背包快照
 
-食用转生苹果进入维度时（`snapshotEnabled: true`）：
+食用转生苹果进入维度时，落地位置在 `entryAreaSize` 的方框内**随机**（默认 200×200，±100 格），
+不再固定刷在 (0, 0)，避免每次都从同一点进来被蹲。
+
+背包处理（`snapshotEnabled: true`）：
 
 | 区域 | 处理 |
 | --- | --- |
@@ -262,6 +328,8 @@ minecraft:apple
 ## 9. 击杀积分 + 对外接口
 
 在自定义维度中，玩家 A 击杀玩家 B（击杀者也在该维度）时，A 获得 `scorePerKill` 分。
+
+击杀**精英怪/坚守者**同样给分，且数值更高，见 [4.5 精英怪](#45-精英怪)。
 积分存在 `world/data/reincarnationapple_scores.dat`，重启不丢失。
 
 ### 9.1 接口
@@ -312,10 +380,12 @@ public void buySomething(ServerPlayer player) {
 
 ### 2.1 自定义提示语
 
-`messages` 里的每一条都能改，改完重启生效，不需要重新编译。两处支持占位符 `%s`：
+`messages` 里的每一条都能改，不需要重新编译；改完用 `/reincarnationapple reload` 即可生效（不重启也行）。两处支持占位符 `%s`：
 
 - `onCombatBlocked`：还需等待的秒数
 - `onKillScore`：获得的积分
+
+`onEliteKilledBroadcast` 用的是另一套占位符（更易读）：`{player}` = 击杀者，`{score}` = 积分。
 
 颜色用原版格式符（`§d` 淡紫、`§c` 红、`§a` 绿、`§e` 黄、`§6` 金）。
 `onEnterDimension` 和 `onExitSuccess` 是数组，可以写多行。

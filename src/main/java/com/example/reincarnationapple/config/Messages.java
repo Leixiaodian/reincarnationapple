@@ -39,6 +39,12 @@ public final class Messages {
 
     public String onKillScore = "§6♪ 又一个想重来的被送走了。积分 +%s";
 
+    /**
+     * 击杀精英怪/坚守者时的全服广播。
+     * 占位符：{player} = 击杀者，{score} = 获得的积分。
+     */
+    public String onEliteKilledBroadcast = "§c♪ {player} 把一颗咬过的苹果彻底踩碎了。全服积分 +{score}";
+
     /** 维度没注册成功时的技术提示。 */
     public String onDimensionMissing = "§c[转生苹果] 自定义维度没有注册成功，请检查数据包是否被禁用。";
 }

@@ -2,6 +2,7 @@ package com.example.reincarnationapple.logic;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import com.example.reincarnationapple.world.EliteManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 /**
@@ -16,6 +17,7 @@ public final class PlayerStateTracker {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(InvulnerabilityTracker::allowDamage);
         ServerLivingEntityEvents.AFTER_DAMAGE.register(CombatTracker::afterDamage);
         ServerLivingEntityEvents.AFTER_DEATH.register(TeleportService::handleDeath);
+        ServerLivingEntityEvents.AFTER_DEATH.register(EliteManager::onDeath);
         ServerPlayerEvents.AFTER_RESPAWN.register(TeleportService::handleRespawn);
         ServerPlayerEvents.LEAVE.register(player -> {
             InvulnerabilityTracker.clear(player.getUUID());
@@ -26,6 +28,7 @@ public final class PlayerStateTracker {
             CombatTracker.tickServer();
             InvulnerabilityTracker.tick(server);
             AppleEatWatcher.tick(server);
+            EliteManager.tick(server);
         });
     }
 }
