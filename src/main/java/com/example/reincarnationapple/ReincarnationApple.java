@@ -2,8 +2,12 @@ package com.example.reincarnationapple;
 
 import com.example.reincarnationapple.api.ScoreApiProvider;
 import com.example.reincarnationapple.command.GetAppleCommand;
+import com.example.reincarnationapple.api.PlayerClassRegistry;
+import com.example.reincarnationapple.command.ClassCommand;
 import com.example.reincarnationapple.command.GetOutCommand;
 import com.example.reincarnationapple.command.ReloadCommand;
+import com.example.reincarnationapple.logic.classes.AssassinClass;
+import com.example.reincarnationapple.logic.classes.GunslingerClass;
 import com.example.reincarnationapple.config.ModConfig;
 import com.example.reincarnationapple.logic.PlayerStateTracker;
 import com.example.reincarnationapple.world.ModDimensions;
@@ -37,6 +41,10 @@ public class ReincarnationApple implements ModInitializer {
         GetOutCommand.register();
         GetAppleCommand.register();
         ReloadCommand.register();
+        ClassCommand.register();
+
+        PlayerClassRegistry.register(new GunslingerClass());
+        PlayerClassRegistry.register(new AssassinClass());
         ScoreApiProvider.bootstrap();
         LOGGER.info("[转生苹果] 初始化完成：维度 {} / 地图文件夹 '{}' / 积分数值 {}",
                 ModDimensions.APPLE_DIMENSION.identifier(), config.mapFolderName, config.scorePerKill);

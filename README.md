@@ -325,14 +325,56 @@ minecraft:apple
 
 ---
 
-## 9. 击杀积分 + 对外接口
+## 9. 职业系统
+
+每次进入转生维度后约 1 秒，会弹出一个**箱子界面**（原版客户端看到的就是普通箱子，不用装模组）：
+
+- **第一次选免费**；之后每解锁一个新职业要花对应积分，**解锁后永久拥有**，可以随时免费切换；
+- 已选中的职业打勾，已解锁未选中的写「点击切换」，没解锁的显示价格；
+- 界面里的图标**拿不走**，点击只会触发选择；
+- `/class` 可以随时重新打开这个界面。
+
+| 职业 | 图标 | 价格 | 效果 |
+| --- | --- | --- | --- |
+| 神枪手 | 弩 | 15 | 弩的蓄力时间压到最低（原版「快速装填」五级，1.25 秒 → 0）；自己射出的箭矢初速度 ×2 |
+| 刺客 | 铁剑 | 20 | 脱战 60 秒后获得永久隐身；主动攻击立刻破隐，且**那一击伤害 ×2** |
+
+职业状态存在 `<存档>/data/reincarnationapple_classes.dat`，重启不丢；死亡重生、重新登录会自动重新挂上效果。
+
+> 关于「1 tick 上弩」：原版蓄力时长 = 基础 1.25 秒 + 每级快速装填 -0.25 秒。
+> 五级刚好归零，所以实际是 **0 tick（瞬发）**，比 1 tick 还快一点点——
+> 这是在不写 Mixin、不动客户端的前提下能做到的最小值。
+
+### 9.1 给其他模组加职业
+
+实现 `com.example.reincarnationapple.api.PlayerClass` 并注册：
+
+```java
+PlayerClassRegistry.register(new PlayerClass() {
+    public String id() { return "myclass"; }
+    public String displayName() { return "§b我的职业"; }
+    public List<String> description() { return List.of("一行说明", "两行说明"); }
+    public ItemStack icon() { return new ItemStack(Items.BLAZE_ROD); }
+    public int price() { return 20; }
+
+    public void onSelect(ServerPlayer player) { /* 选中时挂效果 */ }
+    public void onUnselect(ServerPlayer player) { /* 换掉时清效果 */ }
+    public void tick(ServerPlayer player) { /* 每 20 tick 一次 */ }
+});
+```
+
+注册后会自动出现在 GUI 里，不需要改本模组任何代码。完整说明见 DSH 全局 `AGENTS.md`。
+
+---
+
+## 10. 击杀积分 + 对外接口
 
 在自定义维度中，玩家 A 击杀玩家 B（击杀者也在该维度）时，A 获得 `scorePerKill` 分。
 
 击杀**精英怪/坚守者**同样给分，且数值更高，见 [4.5 精英怪](#45-精英怪)。
 积分存在 `world/data/reincarnationapple_scores.dat`，重启不丢失。
 
-### 9.1 接口
+### 10.1 接口
 
 ```java
 package com.example.reincarnationapple.api;
@@ -351,7 +393,7 @@ public interface ScoreApi {
 ScoreApi api = ScoreApiProvider.get();
 ```
 
-### 9.2 其他模组调用示例
+### 10.2 其他模组调用示例
 
 ```java
 import com.example.reincarnationapple.api.ScoreApi;
@@ -397,7 +439,7 @@ public void buySomething(ServerPlayer player) {
 > 但请注意：把歌词提交到公开仓库属于公开传播，可能招致下架处理，
 > 而且你项目的开源许可证覆盖不到第三方内容。公开场合建议只写歌名和链接。
 
-## 10. 已知限制
+## 11. 已知限制
 
 ### 10.1 `defaultDimensionSeed` 目前不生效
 
@@ -425,7 +467,7 @@ public void buySomething(ServerPlayer player) {
 
 ---
 
-## 11. 构建
+## 12. 构建
 
 ```
 C:\Users\admin\.gradle\wrapper\dists\gradle-9.8.0-bin\bkdd5hwc5oz7i154n8clhoww3\gradle-9.8.0\bin\gradle.bat build --offline

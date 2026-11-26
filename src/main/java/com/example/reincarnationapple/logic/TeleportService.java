@@ -77,6 +77,8 @@ public final class TeleportService {
         InvulnerabilityTracker.grant(player);
         CombatTracker.clear(player.getUUID());
         messageLines(player, ReincarnationApple.config().messages.onEnterDimension);
+        // 落地后下一 tick 再开职业界面，避免在传送过程中打开 GUI
+        ClassService.scheduleMenu(player);
     }
 
     // ---------------------------------------------------------------- 离开维度
