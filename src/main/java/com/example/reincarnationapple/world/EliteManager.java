@@ -76,14 +76,24 @@ public final class EliteManager {
         // 先把数量补到下限
         int guard = 0;
         while (alive < cfg.eliteMinCount && alive < cfg.eliteMaxCount && guard++ < 8) {
-            if (!spawnOne(level, players, random)) {
+            if (!spawnOne(level, players, random, false)) {
                 break;
             }
             alive++;
         }
+
+        // 保证场上至少有一只坚守者（没到上限时）
+        if (alive < cfg.eliteMaxCount
+                && cfg.wardenMinAlive > 0
+                && countWardens(level) < cfg.wardenMinAlive) {
+            if (spawnOne(level, players, random, true)) {
+                alive++;
+            }
+        }
+
         // 再按概率往上加
         if (alive < cfg.eliteMaxCount && random.nextInt(100) < cfg.eliteSpawnChancePercent) {
-            spawnOne(level, players, random);
+            spawnOne(level, players, random, false);
         }
     }
 
@@ -97,7 +107,15 @@ public final class EliteManager {
         return mobs.size();
     }
 
-    private static boolean spawnOne(ServerLevel level, List<ServerPlayer> players, RandomSource random) {
+    /** 统计维度内还活着的坚守者数量。 */
+    public static int countWardens(ServerLevel level) {
+        List<? extends Mob> mobs = level.getEntities(
+                EntityTypeTest.forClass(Mob.class),
+                mob -> !mob.isDeadOrDying() && !mob.isRemoved() && mob.getTags().contains(WARDEN_TAG));
+        return mobs.size();
+    }
+
+    private static boolean spawnOne(ServerLevel level, List<ServerPlayer> players, RandomSource random, boolean forceWarden) {
         ModConfig cfg = ReincarnationApple.config();
         ServerChunkCache chunks = level.getChunkSource();
         int halfArea = Math.max(1, cfg.eliteWorldAreaSize / 2);
@@ -121,7 +139,7 @@ public final class EliteManager {
                 continue;
             }
 
-            boolean warden = random.nextInt(100) < cfg.wardenChancePercent;
+            boolean warden = forceWarden || random.nextInt(100) < cfg.wardenChancePercent;
             EntityType<? extends Mob> type = warden
                     ? EntityType.WARDEN
                     : (random.nextBoolean() ? EntityType.ZOMBIE : EntityType.SKELETON);

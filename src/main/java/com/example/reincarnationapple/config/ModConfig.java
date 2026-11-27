@@ -61,7 +61,7 @@ public final class ModConfig {
     public int eliteSpawnCheckIntervalTicks = 400;
 
     /** 达到最小数量后，每次检查额外刷新一只的概率（百分比）。 */
-    public int eliteSpawnChancePercent = 40;
+    public int eliteSpawnChancePercent = 60;
 
     /**
      * 刷新点与随机玩家的最大距离（格）。
@@ -72,8 +72,15 @@ public final class ModConfig {
     /** 普通精英怪的最大生命值。 */
     public double eliteHealth = 120.0D;
 
-    /** 刷出坚守者的概率（百分比），其余为普通精英怪。 */
-    public int wardenChancePercent = 15;
+    /** 随机刷新时刷出坚守者的概率（百分比），其余为普通精英怪。 */
+    public int wardenChancePercent = 40;
+
+    /**
+     * 维度里要保证存活的坚守者数量。
+     * 设为 1（默认）时，只要精英怪没达到上限且场上没有坚守者，下一次检查会**必定**补一只；
+     * 设为 0 则完全靠 {@code wardenChancePercent} 随机。
+     */
+    public int wardenMinAlive = 1;
 
     /** 游戏内提示语，可自由改写。 */
     public Messages messages = new Messages();
@@ -157,6 +164,12 @@ public final class ModConfig {
         }
         if (eliteHealth < 1.0D) {
             eliteHealth = 1.0D;
+        }
+        if (wardenMinAlive < 0) {
+            wardenMinAlive = 0;
+        }
+        if (wardenMinAlive > eliteMaxCount) {
+            wardenMinAlive = eliteMaxCount;
         }
         return this;
     }

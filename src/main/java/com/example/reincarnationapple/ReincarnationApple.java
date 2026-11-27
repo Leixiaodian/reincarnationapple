@@ -48,9 +48,10 @@ public class ReincarnationApple implements ModInitializer {
         ScoreApiProvider.bootstrap();
         LOGGER.info("[转生苹果] 初始化完成：维度 {} / 地图文件夹 '{}' / 积分数值 {}",
                 ModDimensions.APPLE_DIMENSION.identifier(), config.mapFolderName, config.scorePerKill);
-        LOGGER.info("[转生苹果] 精英怪：{}（数量 {}~{}，范围 {}×{}，坚守者概率 {}%）",
+        LOGGER.info("[转生苹果] 精英怪：{}（数量 {}~{}，范围 {}×{}，坚守者随机 {}% / 保底 {} 只）",
                 config.eliteSpawnEnabled ? "开启" : "关闭",
                 config.eliteMinCount, config.eliteMaxCount,
-                config.eliteWorldAreaSize, config.eliteWorldAreaSize, config.wardenChancePercent);
+                config.eliteWorldAreaSize, config.eliteWorldAreaSize,
+                config.wardenChancePercent, config.wardenMinAlive);
     }
 }

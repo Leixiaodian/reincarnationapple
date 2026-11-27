@@ -82,10 +82,11 @@ Minecraft **1.21.11** / Fabric **1.19.4** / Java **21** 的**服务端玩法**�
 | `eliteMaxCount` | `10` | 维度内精英怪最大保有数量 |
 | `eliteWorldAreaSize` | `500` | 刷新范围边长（格），500 = ±250 的方框内 |
 | `eliteSpawnCheckIntervalTicks` | `400` | 刷新检查间隔（tick），400 = 20 秒 |
-| `eliteSpawnChancePercent` | `40` | 已满足最小数量后，每次检查再补一只的概率 |
+| `eliteSpawnChancePercent` | `60` | 已满足最小数量后，每次检查再补一只的概率 |
 | `eliteSpawnDistanceFromPlayer` | `96` | 刷新点与随机玩家的最大距离 |
 | `eliteHealth` | `120.0` | 精英怪最大生命值 |
-| `wardenChancePercent` | `15` | 刷出坚守者的概率，其余为普通精英怪 |
+| `wardenChancePercent` | `40` | 随机刷怪时命中坚守者的概率，其余为普通精英怪 |
+| `wardenMinAlive` | `1` | 保证场上存活的坚守者数量；设为 0 则完全随机 |
 | `defaultDimensionSeed` | `""` | 见「已知限制」；留空表示跟随主世界种子 |
 | `messages` | 见下 | 游戏内全部提示语，可自由改写 |
 
@@ -213,8 +214,9 @@ minecraft:apple
 - 只在维度里有玩家时才工作；没玩家时完全不刷，也不会为了刷怪去加载远处区块。
 - 刷新点必须落在 `eliteWorldAreaSize` 的方框内（默认 500×500，以 0,0 为中心），
   并且只选**玩家附近已加载的区块**（默认距随机玩家 96 格内）。
-- 数量低于 `eliteMinCount` 时优先补齐；之后每次检查（默认 20 秒）按
-  `eliteSpawnChancePercent` 的概率再补一只，直到 `eliteMaxCount`。
+- 数量低于 `eliteMinCount` 时优先补齐；
+- 如果场上没有坚守者、且精英怪还没到上限，**必定**补一只坚守者（`wardenMinAlive`，设 0 关闭）；
+- 之后每次检查（默认 20 秒）按 `eliteSpawnChancePercent`（默认 60%）的概率再补一只，直到 `eliteMaxCount`。
 - 精英怪带 `PersistenceRequired`，不会自然消失；实体标签为 `reincarnationapple_elite`，
   坚守者额外带 `reincarnationapple_warden`，**重启后仍然被正确统计**。
 
@@ -228,7 +230,7 @@ minecraft:apple
 | 效果 | 力量 II、抗性 II、速度 I、抗火，全部永久 |
 | 其他 | 不可拾取、锁定最近的玩家 |
 
-**坚守者**（概率 `wardenChancePercent`，默认 15%）
+**坚守者**（`wardenMinAlive` 保底 1 只 + `wardenChancePercent` 40% 随机追加）
 
 - 名称 `§4坚守者·转生`，额外给抗性 I；
 - 本身的血量/攻击保留原版，不削弱。
