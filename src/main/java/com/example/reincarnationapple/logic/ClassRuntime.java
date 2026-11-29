@@ -1,7 +1,10 @@
 package com.example.reincarnationapple.logic;
 
 import com.example.reincarnationapple.ReincarnationApple;
+import com.example.reincarnationapple.data.HiddenArmorData;
+import com.example.reincarnationapple.logic.classes.AinavolClass;
 import com.example.reincarnationapple.logic.classes.AssassinClass;
+import com.example.reincarnationapple.logic.classes.DanmakuDashClass;
 import com.example.reincarnationapple.logic.classes.GunslingerClass;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
@@ -15,9 +18,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +32,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.entity.EntityTypeTest;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -41,6 +47,10 @@ public final class ClassRuntime {
             Identifier.fromNamespaceAndPath(ReincarnationApple.MOD_ID, "assassin_strike");
 
     private static final Set<UUID> PENDING_MODIFIER_REMOVE = new HashSet<>();
+
+    private static final EquipmentSlot[] ARMOR_SLOTS = {
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
 
     private ClassRuntime() {
     }
@@ -69,6 +79,14 @@ public final class ClassRuntime {
             }
             if (GunslingerClass.ID.equals(classId)) {
                 restoreChargeIfIdle(player);
+            }
+            if (AinavolClass.ID.equals(classId)) {
+                AinavolRuntime.tick(player);
+            } else {
+                AinavolRuntime.clear(player);
+            }
+            if (DanmakuDashClass.ID.equals(classId)) {
+                DanmakuRuntime.tick(player);
             }
         }
 
@@ -152,8 +170,19 @@ public final class ClassRuntime {
                             && arrow.getOwner() instanceof ServerPlayer shooter
                             && GunslingerClass.ID.equals(ClassService.selectedId(shooter)));
             for (AbstractArrow arrow : arrows) {
-                arrow.setDeltaMovement(arrow.getDeltaMovement().scale(2.0D));
+                arrow.setDeltaMovement(arrow.getDeltaMovement().scale(3.0D));
                 arrow.addTag(BOOST_TAG);
+            }
+
+            List<? extends FireworkRocketEntity> rockets = level.getEntities(
+                    EntityTypeTest.forClass(FireworkRocketEntity.class),
+                    rocket -> rocket.tickCount <= 1
+                            && !rocket.getTags().contains(BOOST_TAG)
+                            && rocket.getOwner() instanceof ServerPlayer shooter
+                            && GunslingerClass.ID.equals(ClassService.selectedId(shooter)));
+            for (FireworkRocketEntity rocket : rockets) {
+                rocket.setDeltaMovement(rocket.getDeltaMovement().scale(3.0D));
+                rocket.addTag(BOOST_TAG);
             }
         }
     }
@@ -166,14 +195,82 @@ public final class ClassRuntime {
         if (outOfCombat && !stealthed) {
             player.addEffect(new MobEffectInstance(
                     MobEffects.INVISIBILITY, MobEffectInstance.INFINITE_DURATION, 0, true, false, false));
+            hideArmor(player);
         } else if (!outOfCombat && stealthed) {
             player.removeEffect(MobEffects.INVISIBILITY);
+            restoreArmor(player);
         }
     }
 
     private static void clearStealth(ServerPlayer player) {
         if (player.hasEffect(MobEffects.INVISIBILITY)) {
             player.removeEffect(MobEffects.INVISIBILITY);
+        }
+        restoreArmor(player);
+    }
+
+    // ---- 隐身期间的盔甲收放（原版隐身不隐藏盔甲，只能服务端临时摘下来） ----
+
+    private static void hideArmor(ServerPlayer player) {
+        MinecraftServer server = player.level().getServer();
+        if (server == null) {
+            return;
+        }
+        HiddenArmorData data = HiddenArmorData.get(server);
+        if (data.has(player.getUUID())) {
+            return;
+        }
+        List<ItemStack> armor = new ArrayList<>(ARMOR_SLOTS.length);
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            armor.add(player.getItemBySlot(slot).copy());
+            player.setItemSlot(slot, ItemStack.EMPTY);
+        }
+        data.put(player.getUUID(), List.copyOf(armor));
+    }
+
+    /** 幂等：没存过盔甲就什么都不做。 */
+    public static void restoreArmor(ServerPlayer player) {
+        MinecraftServer server = player.level().getServer();
+        if (server == null) {
+            return;
+        }
+        List<ItemStack> armor = HiddenArmorData.get(server).remove(player.getUUID());
+        if (armor == null) {
+            return;
+        }
+        for (int i = 0; i < ARMOR_SLOTS.length && i < armor.size(); i++) {
+            ItemStack original = armor.get(i);
+            if (original.isEmpty()) {
+                continue;
+            }
+            if (player.getItemBySlot(ARMOR_SLOTS[i]).isEmpty()) {
+                player.setItemSlot(ARMOR_SLOTS[i], original);
+            } else {
+                player.drop(original, false);
+            }
+        }
+    }
+
+    public static void onJoin(ServerPlayer player) {
+        restoreArmor(player);
+    }
+
+    public static void onLeave(ServerPlayer player) {
+        restoreArmor(player);
+    }
+
+    public static void onPlayerDeath(ServerPlayer player) {
+        // 死亡前先放回去，让盔甲按原版规则正常掉落
+        restoreArmor(player);
+    }
+
+    public static void onServerStopping(MinecraftServer server) {
+        // 启动失败时 playerList 可能是 null
+        if (server.getPlayerList() == null) {
+            return;
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            restoreArmor(player);
         }
     }
 
@@ -185,10 +282,11 @@ public final class ClassRuntime {
             return;
         }
         player.removeEffect(MobEffects.INVISIBILITY);
+        restoreArmor(player);
         AttributeInstance attribute = player.getAttribute(Attributes.ATTACK_DAMAGE);
         if (attribute != null) {
             attribute.addTransientModifier(new AttributeModifier(
-                    ASSASSIN_MODIFIER_ID, 1.0D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+                    ASSASSIN_MODIFIER_ID, 2.0D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             PENDING_MODIFIER_REMOVE.add(player.getUUID());
         }
     }

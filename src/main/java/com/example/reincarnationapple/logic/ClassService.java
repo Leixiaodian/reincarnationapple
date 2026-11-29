@@ -67,7 +67,7 @@ public final class ClassService {
 
         if (owned.contains(classId)) {
             result = SelectionResult.SWITCHED_OWNED;
-        } else if (!freeUsed) {
+        } else if (!freeUsed && target.freeSelectable()) {
             owned.add(classId);
             freeUsed = true;
             result = SelectionResult.SELECTED_FREE;

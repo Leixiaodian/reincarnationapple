@@ -134,30 +134,58 @@ public final class EliteManager {
             if (!chunks.hasChunk(x >> 4, z >> 4)) {
                 continue;
             }
-            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-            if (y <= level.getMinY() + 1) {
-                continue;
+            if (spawnAt(level, x, z, forceWarden, random)) {
+                return true;
             }
-
-            boolean warden = forceWarden || random.nextInt(100) < cfg.wardenChancePercent;
-            EntityType<? extends Mob> type = warden
-                    ? EntityType.WARDEN
-                    : (random.nextBoolean() ? EntityType.ZOMBIE : EntityType.SKELETON);
-            Mob mob = type.create(level, EntitySpawnReason.EVENT);
-            if (mob == null) {
-                return false;
-            }
-            mob.setPos(x + 0.5D, y, z + 0.5D);
-            decorate(mob, level, cfg, warden);
-            if (!level.addFreshEntity(mob)) {
-                return false;
-            }
-            if (warden) {
-                ReincarnationApple.LOGGER.info("[转生苹果] 刷出坚守者于 {}, {}, {}", x, y, z);
-            }
-            return true;
         }
         return false;
+    }
+
+    /** 按正式流程在指定坐标生成一只精英怪（测试/探针也走这里）。 */
+    public static boolean spawnAt(ServerLevel level, int x, int z, boolean forceWarden, RandomSource random) {
+        ModConfig cfg = ReincarnationApple.config();
+        int y = surfaceY(level, x, z);
+        if (y < 0) {
+            return false;
+        }
+
+        boolean warden = forceWarden || random.nextInt(100) < cfg.wardenChancePercent;
+        EntityType<? extends Mob> type = warden
+                ? EntityType.WARDEN
+                : (random.nextBoolean() ? EntityType.ZOMBIE : EntityType.SKELETON);
+        Mob mob = type.create(level, EntitySpawnReason.EVENT);
+        if (mob == null) {
+            return false;
+        }
+        mob.setPos(x + 0.5D, y, z + 0.5D);
+        // 必须调用：坚守者靠这里拿到 DIG_COOLDOWN，否则一出生就会钻进地里消失
+        mob.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(x, y, z)),
+                EntitySpawnReason.EVENT, null);
+        decorate(mob, level, cfg, warden);
+        if (!level.addFreshEntity(mob)) {
+            return false;
+        }
+        if (warden) {
+            ReincarnationApple.LOGGER.info("[转生苹果] 刷出坚守者于 {}, {}, {}", x, y, z);
+        }
+        return true;
+    }
+
+    /** 找到能站住脚的地表高度（要求脚上方 3 格都是空气，够高个子生物站立）。 */
+    private static int surfaceY(ServerLevel level, int x, int z) {
+        int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+        if (top <= level.getMinY() + 1) {
+            return -1;
+        }
+        for (int dy = 0; dy <= 4; dy++) {
+            BlockPos feet = BlockPos.containing(x, top + dy, z);
+            if (level.getBlockState(feet).isAir()
+                    && level.getBlockState(feet.above()).isAir()
+                    && level.getBlockState(feet.above(2)).isAir()) {
+                return top + dy;
+            }
+        }
+        return -1;
     }
 
     private static void decorate(Mob mob, ServerLevel level, ModConfig cfg, boolean warden) {

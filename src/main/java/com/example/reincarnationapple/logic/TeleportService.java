@@ -2,6 +2,9 @@ package com.example.reincarnationapple.logic;
 
 import com.example.reincarnationapple.ReincarnationApple;
 import com.example.reincarnationapple.api.ScoreApiProvider;
+import com.example.reincarnationapple.config.Messages;
+import com.example.reincarnationapple.logic.classes.AinavolClass;
+import com.example.reincarnationapple.logic.classes.DanmakuDashClass;
 import com.example.reincarnationapple.data.PlayerSnapshot;
 import com.example.reincarnationapple.data.SnapshotData;
 import com.example.reincarnationapple.world.ModDimensions;
@@ -76,6 +79,7 @@ public final class TeleportService {
         teleport(player, target, position, player.getYRot(), player.getXRot());
         InvulnerabilityTracker.grant(player);
         CombatTracker.clear(player.getUUID());
+        DanmakuRuntime.onEnterDimension(player);
         messageLines(player, ReincarnationApple.config().messages.onEnterDimension);
         // 落地后下一 tick 再开职业界面，避免在传送过程中打开 GUI
         ClassService.scheduleMenu(player);
@@ -144,6 +148,7 @@ public final class TeleportService {
 
         InvulnerabilityTracker.grant(player);
         CombatTracker.clear(player.getUUID());
+        DanmakuRuntime.onLeaveDimension(player);
         messageLines(player, ReincarnationApple.config().messages.onExitSuccess);
         return true;
     }
@@ -186,6 +191,7 @@ public final class TeleportService {
             ScoreApiProvider.get().addScore(killer, ReincarnationApple.config().scorePerKill);
             message(killer, withArg(ReincarnationApple.config().messages.onKillScore,
                     ReincarnationApple.config().scorePerKill));
+            announceClassKill(server, killer, player);
         }
 
         boolean keepInventory = Boolean.TRUE.equals(level.getGameRules().get(GameRules.KEEP_INVENTORY));
@@ -221,7 +227,26 @@ public final class TeleportService {
         }
         restoreSnapshot(newPlayer, snapshot);
         InvulnerabilityTracker.grant(newPlayer);
+        DanmakuRuntime.onLeaveDimension(newPlayer);
         message(newPlayer, ReincarnationApple.config().messages.onRespawn);
+    }
+
+    /** 两个新职业击杀玩家时的全服公告（和积分一样只在转生维度内触发）。 */
+    private static void announceClassKill(MinecraftServer server, ServerPlayer killer, ServerPlayer victim) {
+        String classId = ClassService.selectedId(killer);
+        String template = null;
+        if (AinavolClass.ID.equals(classId)) {
+            template = ReincarnationApple.config().messages.onAinavolKillBroadcast;
+        } else if (DanmakuDashClass.ID.equals(classId)) {
+            template = ReincarnationApple.config().messages.onDanmakuKillBroadcast;
+        }
+        if (template == null || template.isEmpty()) {
+            return;
+        }
+        String text = Messages.fill(template,
+                "{killer}", killer.getName().getString(),
+                "{victim}", victim.getName().getString());
+        server.getPlayerList().broadcastSystemMessage(Component.literal(text), false);
     }
 
     // ---------------------------------------------------------------- 快照

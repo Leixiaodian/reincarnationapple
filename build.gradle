@@ -19,6 +19,21 @@ loom {
     }
 }
 
+// 服务端游戏测试（GameTest）：源码在 src/gametest，产物不会进正式 jar。
+// 手动跑：gradlew runGameTest；日常 build 不会自动启动测试服务器。
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId.set("reincarnationapple-gametest")
+        enableGameTests.set(true)
+        enableClientGameTests.set(false)
+    }
+}
+
+tasks.named("check").configure {
+    setDependsOn(dependsOn.findAll { !it.toString().equals("runGameTest") })
+}
+
 repositories {
 }
 

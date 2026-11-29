@@ -25,7 +25,7 @@ public final class GunslingerClass implements PlayerClass {
     public List<String> description() {
         return List.of(
                 "弩的蓄力时间压到最低（几乎瞬发）",
-                "自己射出的箭矢速度翻倍");
+                "自己射出的箭矢和烟花速度 ×3");
     }
 
     @Override

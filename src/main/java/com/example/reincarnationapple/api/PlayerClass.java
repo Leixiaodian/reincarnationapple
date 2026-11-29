@@ -39,6 +39,16 @@ public interface PlayerClass {
     /** 解锁需要的积分（第一次免费选的那个不扣分）。 */
     int price();
 
+    /**
+     * 首次免费的那一次能不能选这个职业。
+     *
+     * <p>返回 {@code false} 时，这个职业永远按 {@link #price()} 扣分，
+     * 不会消耗玩家的「首次免费」名额（没积分就是选不了）。</p>
+     */
+    default boolean freeSelectable() {
+        return true;
+    }
+
     /** 被选中时调用。 */
     default void onSelect(ServerPlayer player) {
     }

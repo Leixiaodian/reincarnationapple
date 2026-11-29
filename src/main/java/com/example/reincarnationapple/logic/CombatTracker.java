@@ -25,6 +25,11 @@ public final class CombatTracker {
         currentTick++;
     }
 
+    /** 当前服务器 tick，用于「前后 N tick」这类时间窗判定。 */
+    public static long now() {
+        return currentTick;
+    }
+
     public static void mark(ServerPlayer player) {
         LAST_COMBAT_TICK.put(player.getUUID(), currentTick);
     }

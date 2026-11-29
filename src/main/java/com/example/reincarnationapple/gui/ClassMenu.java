@@ -99,7 +99,7 @@ public final class ClassMenu extends ChestMenu {
             lore.add(Component.literal("§a当前职业"));
         } else if (owned) {
             lore.add(Component.literal("§e已解锁 · 点击切换"));
-        } else if (!state.freeUsed()) {
+        } else if (!state.freeUsed() && cls.freeSelectable()) {
             lore.add(Component.literal("§b点击免费解锁（首次免费）"));
         } else {
             lore.add(Component.literal("§6解锁价格：" + cls.price() + " 积分"));
