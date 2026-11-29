@@ -6,6 +6,7 @@ import com.example.reincarnationapple.logic.classes.AinavolClass;
 import com.example.reincarnationapple.logic.classes.AssassinClass;
 import com.example.reincarnationapple.logic.classes.DanmakuDashClass;
 import com.example.reincarnationapple.logic.classes.GunslingerClass;
+import com.example.reincarnationapple.world.ModDimensions;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -72,7 +73,9 @@ public final class ClassRuntime {
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             String classId = ClassService.selectedId(player);
-            if (AssassinClass.ID.equals(classId)) {
+            boolean inAppleDimension = player.level().dimension().equals(ModDimensions.APPLE_DIMENSION);
+            // 刺客的隐身与破隐加成只在本维度内成立，离开维度立刻收干净
+            if (AssassinClass.ID.equals(classId) && inAppleDimension) {
                 tickAssassin(player);
             } else {
                 clearStealth(player);
@@ -202,11 +205,27 @@ public final class ClassRuntime {
         }
     }
 
+    /** 清掉刺客的一切状态：隐身、藏起来的盔甲、破隐的伤害加成。幂等。 */
     private static void clearStealth(ServerPlayer player) {
         if (player.hasEffect(MobEffects.INVISIBILITY)) {
             player.removeEffect(MobEffects.INVISIBILITY);
         }
         restoreArmor(player);
+        removeCritModifier(player);
+    }
+
+    private static void removeCritModifier(ServerPlayer player) {
+        AttributeInstance attribute = player.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (attribute != null) {
+            attribute.removeModifier(ASSASSIN_MODIFIER_ID);
+        }
+        PENDING_MODIFIER_REMOVE.remove(player.getUUID());
+    }
+
+    /** 玩家离开转生维度时调用（传送到别处、/getout、重生回主世界都算）。 */
+    public static void onLeaveDimension(ServerPlayer player) {
+        clearStealth(player);
+        PENDING_MODIFIER_REMOVE.remove(player.getUUID());
     }
 
     // ---- 隐身期间的盔甲收放（原版隐身不隐藏盔甲，只能服务端临时摘下来） ----

@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import com.example.reincarnationapple.world.EliteManager;
+import com.example.reincarnationapple.world.ModDimensions;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -30,6 +31,11 @@ public final class PlayerStateTracker {
         ServerLivingEntityEvents.ALLOW_DEATH.register(DanmakuRuntime::allowDeath);
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
                 (player, origin, destination) -> DanmakuRuntime.onChangeWorld(player, destination));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            if (!destination.dimension().equals(ModDimensions.APPLE_DIMENSION)) {
+                ClassRuntime.onLeaveDimension(player);
+            }
+        });
         ServerLivingEntityEvents.AFTER_DEATH.register(TeleportService::handleDeath);
         ServerLivingEntityEvents.AFTER_DEATH.register(EliteManager::onDeath);
         ServerPlayerEvents.AFTER_RESPAWN.register(TeleportService::handleRespawn);
