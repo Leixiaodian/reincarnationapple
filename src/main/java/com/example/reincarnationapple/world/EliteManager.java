@@ -22,10 +22,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 自定义维度里的精英怪：定时在地表刷新，维持在 [min, max] 之间。
@@ -212,10 +214,15 @@ public final class EliteManager {
             }
             mob.setHealth((float) cfg.eliteHealth);
 
-            mob.addEffect(infinite(MobEffects.STRENGTH, 1));
-            mob.addEffect(infinite(MobEffects.RESISTANCE, 1));
-            mob.addEffect(infinite(MobEffects.SPEED, 0));
+            giveWeapon(mob, level, level.getRandom());
+
+            mob.addEffect(infinite(MobEffects.STRENGTH, 1));    // 力量 II
+            mob.addEffect(infinite(MobEffects.RESISTANCE, 1));  // 抗性 II
+            mob.addEffect(infinite(MobEffects.SPEED, 1));       // 速度 II
             mob.addEffect(infinite(MobEffects.FIRE_RESISTANCE, 0));
+            mob.addEffect(infinite(MobEffects.HEALTH_BOOST, 1)); // 生命提升 II（亡灵不吃生命恢复）
+            mob.addEffect(infinite(MobEffects.ABSORPTION, 1));    // 吸收 II
+            mob.addEffect(infinite(MobEffects.GLOWING, 0));      // 发光：隔着墙也能看见
         }
 
         // 让最近的玩家成为目标，别让它站着发呆
@@ -231,6 +238,34 @@ public final class EliteManager {
         if (nearest != null) {
             mob.setTarget(nearest);
         }
+    }
+
+    /**
+     * 给转生眷属发武器：僵尸拿附魔钻石剑 / 斧，骷髅保留弓并给它上随机附魔。
+     *
+     * <p>附魔走 {@link EnchantmentHelper#enchantItem}，等于用附魔台随机附魔，
+     * 同一只怪每局都不一样。</p>
+     */
+    private static void giveWeapon(Mob mob, ServerLevel level, RandomSource random) {
+        if (mob.getType() == EntityType.SKELETON) {
+            ItemStack bow = mob.getMainHandItem();
+            if (bow.isEmpty() || !bow.is(Items.BOW)) {
+                bow = new ItemStack(Items.BOW);
+            }
+            bow = EnchantmentHelper.enchantItem(random, bow, 25 + random.nextInt(6),
+                    level.registryAccess(), Optional.empty());
+            mob.setItemSlot(EquipmentSlot.MAINHAND, bow);
+            return;
+        }
+        ItemStack weapon = random.nextBoolean() ? new ItemStack(Items.DIAMOND_SWORD) : new ItemStack(Items.DIAMOND_AXE);
+        weapon = EnchantmentHelper.enchantItem(random, weapon, 25 + random.nextInt(6),
+                level.registryAccess(), Optional.empty());
+        mob.setItemSlot(EquipmentSlot.MAINHAND, weapon);
+    }
+
+    /** 测试用：对已经生成的生物套用转生眷属的装备/命名/buff（不负责找地面、不入世界）。 */
+    public static void decorateForTesting(Mob mob, ServerLevel level, boolean warden) {
+        decorate(mob, level, ReincarnationApple.config(), warden);
     }
 
     private static MobEffectInstance infinite(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier) {
