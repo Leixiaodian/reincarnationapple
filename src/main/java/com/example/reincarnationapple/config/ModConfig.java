@@ -82,18 +82,6 @@ public final class ModConfig {
      */
     public int wardenMinAlive = 1;
 
-    /**
-     * ainavol 的空手增益（含血量上限翻倍）和魔法拳是否只在转生维度内生效。
-     * 默认 true：主世界/下界/末地都是普通空手，避免把 40 血带出维度。
-     */
-    public boolean ainavolOnlyInDimension = true;
-
-    /** 弹幕疾行的招架窗口（tick）：对方攻击前后这么多 tick 内打中对方就免除伤害。 */
-    public int danmakuParryWindowTicks = 3;
-
-    /** 弹幕疾行的缴械窗口（tick）：招架发生在前后这么多 tick 内时额外缴械。 */
-    public int danmakuDisarmWindowTicks = 1;
-
     /** 游戏内提示语，可自由改写。 */
     public Messages messages = new Messages();
 
@@ -182,15 +170,6 @@ public final class ModConfig {
         }
         if (wardenMinAlive > eliteMaxCount) {
             wardenMinAlive = eliteMaxCount;
-        }
-        if (danmakuParryWindowTicks < 0) {
-            danmakuParryWindowTicks = 0;
-        }
-        if (danmakuDisarmWindowTicks < 0) {
-            danmakuDisarmWindowTicks = 0;
-        }
-        if (danmakuDisarmWindowTicks > danmakuParryWindowTicks) {
-            danmakuDisarmWindowTicks = danmakuParryWindowTicks;
         }
         return this;
     }

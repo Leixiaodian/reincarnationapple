@@ -23,14 +23,7 @@ public final class PlayerStateTracker {
 
     public static void registerEvents() {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(InvulnerabilityTracker::allowDamage);
-        // 顺序有讲究：先让无敌短路，再让 ainavol 把伤害改写成魔法，最后才轮到弹幕疾行读招
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register(AinavolRuntime::allowDamage);
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register(DanmakuRuntime::allowDamage);
         ServerLivingEntityEvents.AFTER_DAMAGE.register(CombatTracker::afterDamage);
-        ServerLivingEntityEvents.AFTER_DAMAGE.register(DanmakuRuntime::afterDamage);
-        ServerLivingEntityEvents.ALLOW_DEATH.register(DanmakuRuntime::allowDeath);
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
-                (player, origin, destination) -> DanmakuRuntime.onChangeWorld(player, destination));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             if (!destination.dimension().equals(ModDimensions.APPLE_DIMENSION)) {
                 ClassRuntime.onLeaveDimension(player);
@@ -66,7 +59,6 @@ public final class PlayerStateTracker {
             CombatTracker.clear(player.getUUID());
             AppleEatWatcher.clear(player);
             ClassRuntime.onLeave(player);
-            DanmakuRuntime.onLeave(player);
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             CombatTracker.tickServer();

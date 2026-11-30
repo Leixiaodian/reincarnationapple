@@ -6,9 +6,7 @@ import com.example.reincarnationapple.api.PlayerClassRegistry;
 import com.example.reincarnationapple.command.ClassCommand;
 import com.example.reincarnationapple.command.GetOutCommand;
 import com.example.reincarnationapple.command.ReloadCommand;
-import com.example.reincarnationapple.logic.classes.AinavolClass;
 import com.example.reincarnationapple.logic.classes.AssassinClass;
-import com.example.reincarnationapple.logic.classes.DanmakuDashClass;
 import com.example.reincarnationapple.logic.classes.GunslingerClass;
 import com.example.reincarnationapple.config.ModConfig;
 import com.example.reincarnationapple.logic.PlayerStateTracker;
@@ -47,8 +45,6 @@ public class ReincarnationApple implements ModInitializer {
 
         PlayerClassRegistry.register(new GunslingerClass());
         PlayerClassRegistry.register(new AssassinClass());
-        PlayerClassRegistry.register(new AinavolClass());
-        PlayerClassRegistry.register(new DanmakuDashClass());
         ScoreApiProvider.bootstrap();
         LOGGER.info("[转生苹果] 初始化完成：维度 {} / 地图文件夹 '{}' / 积分数值 {}",
                 ModDimensions.APPLE_DIMENSION.identifier(), config.mapFolderName, config.scorePerKill);

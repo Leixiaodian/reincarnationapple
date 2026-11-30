@@ -2,9 +2,7 @@ package com.example.reincarnationapple.logic;
 
 import com.example.reincarnationapple.ReincarnationApple;
 import com.example.reincarnationapple.data.HiddenArmorData;
-import com.example.reincarnationapple.logic.classes.AinavolClass;
 import com.example.reincarnationapple.logic.classes.AssassinClass;
-import com.example.reincarnationapple.logic.classes.DanmakuDashClass;
 import com.example.reincarnationapple.logic.classes.GunslingerClass;
 import com.example.reincarnationapple.world.ModDimensions;
 import net.minecraft.core.Holder;
@@ -82,14 +80,6 @@ public final class ClassRuntime {
             }
             if (GunslingerClass.ID.equals(classId)) {
                 restoreChargeIfIdle(player);
-            }
-            if (AinavolClass.ID.equals(classId)) {
-                AinavolRuntime.tick(player);
-            } else {
-                AinavolRuntime.clear(player);
-            }
-            if (DanmakuDashClass.ID.equals(classId)) {
-                DanmakuRuntime.tick(player);
             }
         }
 
